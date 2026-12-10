@@ -1,7 +1,8 @@
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AppState,
   Linking,
   Platform,
   Pressable,
@@ -21,12 +22,17 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { Wheel } from '@/components/wheel';
-import { type Food, pickRandomFoods } from '@/data/foods';
+import { type Food, type Meal, MEALS, mealForTime, pickRandomFoods } from '@/data/foods';
 import { DELIVERY_APPS, mapsSearchUrl } from '@/data/places';
 import { theme } from '@/theme';
 
 const SLICES = 8;
 const SPIN_MS = 4500;
+const RESULT_LABEL: Record<Meal, string> = {
+  breakfast: 'This morning it’s',
+  lunch: 'For lunch it’s',
+  dinner: 'Tonight it’s',
+};
 
 const tick = () => {
   if (Platform.OS !== 'web') Haptics.selectionAsync();
@@ -34,10 +40,12 @@ const tick = () => {
 
 export default function HomeScreen() {
   const { width, height } = useWindowDimensions();
-  const wheelSize = Math.min(width - 40, height * 0.44, 420);
+  const wheelSize = Math.min(width - 40, height * 0.41, 420);
 
-  // A fresh set of dishes every time the app opens.
-  const [foods, setFoods] = useState<Food[]>(() => pickRandomFoods(SLICES));
+  // The meal follows the clock, and a fresh set of dishes comes every time the app opens.
+  const [meal, setMeal] = useState<Meal>(() => mealForTime());
+  const [foods, setFoods] = useState<Food[]>(() => pickRandomFoods(meal, SLICES));
+  const pickedByHand = useRef(false);
   const [result, setResult] = useState<Food | null>(null);
   const [spinning, setSpinning] = useState(false);
   const rotation = useSharedValue(0);
@@ -86,8 +94,30 @@ export default function HomeScreen() {
   const shuffle = () => {
     if (spinning) return;
     setResult(null);
-    setFoods(pickRandomFoods(SLICES));
+    setFoods(pickRandomFoods(meal, SLICES));
   };
+
+  const chooseMeal = (next: Meal, byHand = true) => {
+    if (spinning) return;
+    pickedByHand.current = byHand;
+    setMeal(next);
+    setResult(null);
+    setFoods(pickRandomFoods(next, SLICES));
+  };
+
+  // Coming back to the app later: follow the clock again, unless a meal was picked by hand.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active' || pickedByHand.current) return;
+      const now = mealForTime();
+      if (now !== meal) {
+        setMeal(now);
+        setResult(null);
+        setFoods(pickRandomFoods(now, SLICES));
+      }
+    });
+    return () => sub.remove();
+  }, [meal]);
 
   return (
     <LinearGradient
@@ -95,8 +125,23 @@ export default function HomeScreen() {
       style={styles.fill}>
       <SafeAreaView style={styles.screen}>
         <View style={styles.header}>
-          <Text style={styles.title}>What should we eat?</Text>
+          <Text style={styles.title}>What&apos;s for {meal}?</Text>
           <Text style={styles.subtitle}>Spin the wheel and let fate decide.</Text>
+          <View style={styles.meals} accessibilityRole="tablist">
+            {MEALS.map((m) => {
+              const active = m.id === meal;
+              return (
+                <Pressable
+                  key={m.id}
+                  onPress={() => chooseMeal(m.id)}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
+                  style={[styles.mealTab, active && styles.mealTabActive]}>
+                  <Text style={[styles.mealText, active && styles.mealTextActive]}>{m.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
 
         <Wheel foods={foods} size={wheelSize} rotation={rotation} />
@@ -107,7 +152,7 @@ export default function HomeScreen() {
               <View style={styles.resultCard}>
                 <Text style={styles.resultEmoji}>{result.emoji}</Text>
                 <View style={styles.resultText}>
-                  <Text style={styles.resultLabel}>Tonight it&apos;s</Text>
+                  <Text style={styles.resultLabel}>{RESULT_LABEL[meal]}</Text>
                   <Text style={styles.resultName}>{result.name}</Text>
                 </View>
                 <Pressable
@@ -174,6 +219,20 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   header: { alignItems: 'center', gap: 6, marginTop: 8 },
+  meals: {
+    flexDirection: 'row',
+    marginTop: 10,
+    padding: 4,
+    gap: 4,
+    borderRadius: 22,
+    backgroundColor: theme.card,
+    borderWidth: 1,
+    borderColor: theme.cardBorder,
+  },
+  mealTab: { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 18 },
+  mealTabActive: { backgroundColor: '#FFFFFF' },
+  mealText: { color: theme.textMuted, fontFamily: theme.fontMedium, fontSize: 15 },
+  mealTextActive: { color: theme.sliceText, fontFamily: theme.fontBold },
   title: {
     color: theme.text,
     fontFamily: theme.fontBold,
