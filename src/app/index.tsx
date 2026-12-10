@@ -192,7 +192,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
-    alignSelf: 'stretch',
+    alignSelf: 'center',
+    width: '100%',
     maxWidth: 400,
     paddingVertical: 12,
     paddingLeft: 18,
@@ -241,7 +242,7 @@ const styles = StyleSheet.create({
   },
   actions: { alignSelf: 'stretch', alignItems: 'center', gap: 10, marginBottom: 8 },
   spinWrap: {
-    alignSelf: 'stretch',
+    alignSelf: 'center',
     maxWidth: 360,
     width: '100%',
     borderRadius: 30,
