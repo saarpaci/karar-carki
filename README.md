@@ -1,56 +1,37 @@
-# Welcome to your Expo app 👋
+# Spin to Eat 🍽️
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+A small Android/iPhone app that answers "what should we eat?" with a spinning wheel. Built with Expo (React Native) as a learning project, without installing Android Studio or Xcode.
 
-## Get started
+## What it does
 
-1. Install dependencies
+- **Food wheel**: 8 random dishes from a pool of 41, picked for breakfast, lunch or dinner by the time of day (or by hand). A fresh set every time the app opens; "New dishes" reshuffles.
+- **Spin**: the winner is chosen first, then the wheel eases to a stop under the pointer, with a click and a light buzz per slice and a chime at the end. Sound can be turned off and the setting is remembered.
+- **After the spin**: "Find nearby" shows the 3 closest places that serve the dish (OpenStreetMap, ranked by distance) with walking directions in Google Maps; shortcuts open Uber Eats, Just Eat and Deliveroo.
+- **Your own wheels**: make wheels for anything ("Who does the dishes?", "Movie night"), with 2 to 12 options, saved on the phone.
 
-   ```bash
-   npm install
-   ```
+## How it is built
 
-2. Start the app
+| Part | Where | What it uses |
+| --- | --- | --- |
+| Screens | `src/app/` | Expo Router: `index.tsx` (wheel), `wheel/[id].tsx` (make or edit a wheel) |
+| The wheel | `src/components/wheel.tsx` | `react-native-svg` for slices, Reanimated for the spin |
+| Nearby places | `src/data/nearby.ts`, `src/components/nearby-sheet.tsx` | `expo-location`, Overpass API (OpenStreetMap) |
+| Dishes and meals | `src/data/foods.ts` | each dish lists its meals and OpenStreetMap cuisines |
+| Saved wheels | `src/state/wheels.tsx` | React context + AsyncStorage |
+| Sounds | `src/hooks/use-sounds.ts` (phone), `use-sounds.web.ts` (web) | `expo-audio`; Web Audio API on the web. The sounds in `assets/sounds/` were generated for this app |
+| Colours and fonts | `src/theme.ts` | Fredoka font |
 
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Running it
 
 ```bash
-npm run reset-project
+npm install
+npx expo start          # then open in Expo Go or a development build
+npx tsc --noEmit        # type check
+npx expo lint           # lint
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+Builds run in the cloud with EAS: `eas.json` has a `preview` profile that makes an APK to install directly on an Android phone, and a `production` profile for Google Play.
 
-### Other setup steps
+## Not in this version
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
-
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Google Play release, ads, a paid Pro version, and ratings or prices for nearby places (which would need Google Places). Those are planned for a later project.
