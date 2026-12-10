@@ -24,6 +24,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { Wheel } from '@/components/wheel';
 import { type Food, type Meal, MEALS, mealForTime, pickRandomFoods } from '@/data/foods';
 import { DELIVERY_APPS, mapsSearchUrl } from '@/data/places';
+import { useSounds } from '@/hooks/use-sounds';
 import { theme } from '@/theme';
 
 const SLICES = 8;
@@ -32,10 +33,6 @@ const RESULT_LABEL: Record<Meal, string> = {
   breakfast: 'This morning it’s',
   lunch: 'For lunch it’s',
   dinner: 'Tonight it’s',
-};
-
-const tick = () => {
-  if (Platform.OS !== 'web') Haptics.selectionAsync();
 };
 
 export default function HomeScreen() {
@@ -50,20 +47,31 @@ export default function HomeScreen() {
   const [spinning, setSpinning] = useState(false);
   const rotation = useSharedValue(0);
   const step = 360 / foods.length;
+  const { soundOn, toggleSound, playTick, playWin } = useSounds();
 
-  // A light tick each time a slice passes the pointer.
+  // A click and a light buzz each time a slice passes the pointer.
+  const onTick = useCallback(() => {
+    playTick();
+    if (Platform.OS !== 'web') Haptics.selectionAsync();
+  }, [playTick]);
+
   useAnimatedReaction(
     () => Math.floor((rotation.value + step / 2) / step),
     (current, previous) => {
-      if (previous !== null && current !== previous) scheduleOnRN(tick);
+      if (previous !== null && current !== previous) scheduleOnRN(onTick);
     },
+    [onTick, step],
   );
 
-  const finish = useCallback((food: Food) => {
-    setResult(food);
-    setSpinning(false);
-    if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-  }, []);
+  const finish = useCallback(
+    (food: Food) => {
+      setResult(food);
+      setSpinning(false);
+      playWin();
+      if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    },
+    [playWin],
+  );
 
   const spin = () => {
     if (spinning) return;
@@ -196,13 +204,23 @@ export default function HomeScreen() {
             </LinearGradient>
           </Pressable>
 
-          <Pressable
-            onPress={shuffle}
-            disabled={spinning}
-            accessibilityRole="button"
-            style={({ pressed }) => [styles.shuffle, pressed && styles.pressed]}>
-            <Text style={styles.shuffleText}>New dishes</Text>
-          </Pressable>
+          <View style={styles.secondaryRow}>
+            <Pressable
+              onPress={shuffle}
+              disabled={spinning}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}>
+              <Text style={styles.shuffleText}>New dishes</Text>
+            </Pressable>
+            <Pressable
+              onPress={toggleSound}
+              accessibilityRole="switch"
+              accessibilityLabel="Sound"
+              accessibilityState={{ checked: soundOn }}
+              style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}>
+              <Text style={styles.soundText}>{soundOn ? '🔊  Sound on' : '🔇  Sound off'}</Text>
+            </Pressable>
+          </View>
         </View>
       </SafeAreaView>
     </LinearGradient>
@@ -314,7 +332,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   spinText: { color: '#FFFFFF', fontFamily: theme.fontBold, fontSize: 22, letterSpacing: 0.5 },
-  shuffle: { paddingVertical: 10, paddingHorizontal: 18 },
+  secondaryRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  secondary: { paddingVertical: 10, paddingHorizontal: 14 },
+  soundText: { color: theme.textMuted, fontFamily: theme.fontMedium, fontSize: 16 },
   shuffleText: {
     color: theme.textMuted,
     fontFamily: theme.fontMedium,
