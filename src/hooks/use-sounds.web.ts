@@ -59,7 +59,17 @@ export function useSounds() {
 
   /** Browsers only allow sound after a tap: call this from the spin button. */
   const unlock = useCallback(() => {
-    ctx.current?.resume().catch(() => {});
+    const context = ctx.current;
+    if (!context) return;
+    // On an iPhone, Web Audio follows the silent switch unless the page asks for media playback.
+    const session = (navigator as any).audioSession;
+    if (session && session.type !== 'playback') session.type = 'playback';
+    context.resume().catch(() => {});
+    // iOS also wants a sound started inside the tap itself: a silent one-sample buffer does it.
+    const source = context.createBufferSource();
+    source.buffer = context.createBuffer(1, 1, context.sampleRate);
+    source.connect(context.destination);
+    source.start();
   }, []);
 
   const toggleSound = useCallback(() => {
