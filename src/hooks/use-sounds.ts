@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 const STORAGE_KEY = 'sound-on';
 // Ticks come fast at the start of a spin, so a few players take turns.
 const TICK_PLAYERS = 4;
+// Slices pass the pointer up to ~30 times a second at the start; a click every 55 ms still sounds continuous.
+const MIN_TICK_GAP_MS = 55;
 
 /** The wheel's sounds, and a sound on/off setting that is remembered between launches. */
 export function useSounds() {
@@ -12,6 +14,7 @@ export function useSounds() {
   const ticks = useRef<AudioPlayer[]>([]);
   const win = useRef<AudioPlayer | null>(null);
   const next = useRef(0);
+  const lastTick = useRef(0);
 
   useEffect(() => {
     // Play alongside the person's music, and stay quiet when an iPhone is on silent.
@@ -46,6 +49,9 @@ export function useSounds() {
 
   const playTick = useCallback(() => {
     if (!soundOn) return;
+    const now = Date.now();
+    if (now - lastTick.current < MIN_TICK_GAP_MS) return;
+    lastTick.current = now;
     const player = ticks.current[next.current % TICK_PLAYERS];
     next.current += 1;
     if (!player) return;
@@ -59,5 +65,8 @@ export function useSounds() {
     win.current.play();
   }, [soundOn]);
 
-  return { soundOn, toggleSound, playTick, playWin };
+  // Only needed on the web, where sound has to be unlocked by a tap.
+  const unlock = useCallback(() => {}, []);
+
+  return { soundOn, toggleSound, playTick, playWin, unlock };
 }

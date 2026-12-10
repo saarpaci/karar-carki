@@ -47,7 +47,7 @@ export default function HomeScreen() {
   const [spinning, setSpinning] = useState(false);
   const rotation = useSharedValue(0);
   const step = 360 / foods.length;
-  const { soundOn, toggleSound, playTick, playWin } = useSounds();
+  const { soundOn, toggleSound, playTick, playWin, unlock } = useSounds();
 
   // A click and a light buzz each time a slice passes the pointer.
   const onTick = useCallback(() => {
@@ -75,6 +75,7 @@ export default function HomeScreen() {
 
   const spin = () => {
     if (spinning) return;
+    unlock();
     setSpinning(true);
     setResult(null);
     if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
