@@ -1,7 +1,15 @@
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import {
+  Linking,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import Animated, {
   Easing,
   FadeInDown,
@@ -14,6 +22,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import { Wheel } from '@/components/wheel';
 import { type Food, pickRandomFoods } from '@/data/foods';
+import { DELIVERY_APPS, mapsSearchUrl } from '@/data/places';
 import { theme } from '@/theme';
 
 const SLICES = 8;
@@ -25,7 +34,7 @@ const tick = () => {
 
 export default function HomeScreen() {
   const { width, height } = useWindowDimensions();
-  const wheelSize = Math.min(width - 40, height * 0.48, 420);
+  const wheelSize = Math.min(width - 40, height * 0.44, 420);
 
   // A fresh set of dishes every time the app opens.
   const [foods, setFoods] = useState<Food[]>(() => pickRandomFoods(SLICES));
@@ -70,6 +79,10 @@ export default function HomeScreen() {
     );
   };
 
+  const open = (url: string) => {
+    Linking.openURL(url).catch(() => {});
+  };
+
   const shuffle = () => {
     if (spinning) return;
     setResult(null);
@@ -90,11 +103,32 @@ export default function HomeScreen() {
 
         <View style={styles.resultArea}>
           {result ? (
-            <Animated.View entering={FadeInDown.springify()} style={styles.resultCard}>
-              <Text style={styles.resultEmoji}>{result.emoji}</Text>
-              <View>
-                <Text style={styles.resultLabel}>Tonight it&apos;s</Text>
-                <Text style={styles.resultName}>{result.name}</Text>
+            <Animated.View entering={FadeInDown.springify()} style={styles.resultBlock}>
+              <View style={styles.resultCard}>
+                <Text style={styles.resultEmoji}>{result.emoji}</Text>
+                <View style={styles.resultText}>
+                  <Text style={styles.resultLabel}>Tonight it&apos;s</Text>
+                  <Text style={styles.resultName}>{result.name}</Text>
+                </View>
+                <Pressable
+                  onPress={() => open(mapsSearchUrl(result.name))}
+                  accessibilityRole="link"
+                  style={({ pressed }) => [styles.nearby, pressed && styles.pressed]}>
+                  <Text style={styles.nearbyText}>Find nearby</Text>
+                </Pressable>
+              </View>
+              <Text style={styles.orderOn}>or order on</Text>
+              <View style={styles.deliveryRow}>
+                {DELIVERY_APPS.map((app) => (
+                  <Pressable
+                    key={app.name}
+                    onPress={() => open(app.url(result.name))}
+                    accessibilityRole="link"
+                    style={({ pressed }) => [styles.chip, pressed && styles.pressed]}>
+                    <View style={[styles.dot, { backgroundColor: app.color }]} />
+                    <Text style={styles.chipText}>{app.name}</Text>
+                  </Pressable>
+                ))}
               </View>
             </Animated.View>
           ) : (
@@ -152,22 +186,53 @@ const styles = StyleSheet.create({
     fontSize: 16,
     textAlign: 'center',
   },
-  resultArea: { height: 88, justifyContent: 'center', alignSelf: 'stretch' },
+  resultArea: { height: 150, justifyContent: 'center', alignSelf: 'stretch' },
+  resultBlock: { alignSelf: 'stretch', alignItems: 'center', gap: 8 },
   resultCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 16,
-    alignSelf: 'center',
-    paddingVertical: 14,
-    paddingHorizontal: 22,
+    gap: 14,
+    alignSelf: 'stretch',
+    maxWidth: 400,
+    paddingVertical: 12,
+    paddingLeft: 18,
+    paddingRight: 12,
     borderRadius: 24,
     backgroundColor: theme.card,
     borderWidth: 1,
     borderColor: theme.cardBorder,
   },
-  resultEmoji: { fontSize: 44 },
+  resultEmoji: { fontSize: 40 },
+  resultText: { flex: 1 },
+  nearby: {
+    backgroundColor: '#FFFFFF',
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 18,
+  },
+  nearbyText: { color: theme.sliceText, fontFamily: theme.fontBold, fontSize: 15 },
+  deliveryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  orderOn: { color: theme.textMuted, fontFamily: theme.fontMedium, fontSize: 13 },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 7,
+    paddingHorizontal: 10,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: theme.cardBorder,
+    backgroundColor: theme.card,
+  },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  chipText: { color: theme.text, fontFamily: theme.fontMedium, fontSize: 13 },
   resultLabel: { color: theme.textMuted, fontFamily: theme.fontMedium, fontSize: 14 },
-  resultName: { color: theme.text, fontFamily: theme.fontBold, fontSize: 28 },
+  resultName: { color: theme.text, fontFamily: theme.fontBold, fontSize: 26 },
   hint: {
     color: theme.textMuted,
     fontFamily: theme.fontMedium,
