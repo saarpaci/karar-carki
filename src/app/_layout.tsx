@@ -9,6 +9,8 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
+import { WheelsProvider } from '@/state/wheels';
+
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
@@ -25,9 +27,9 @@ export default function RootLayout() {
   if (!fontsLoaded && !fontError) return null;
 
   return (
-    <>
+    <WheelsProvider>
       <StatusBar style="light" />
-      <Stack screenOptions={{ headerShown: false }} />
-    </>
+      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: '#140A2E' } }} />
+    </WheelsProvider>
   );
 }

@@ -1,11 +1,13 @@
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
+import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AppState,
   Linking,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -21,10 +23,11 @@ import Animated, {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { Wheel } from '@/components/wheel';
+import { Wheel, type WheelItem } from '@/components/wheel';
 import { type Food, type Meal, MEALS, mealForTime, pickRandomFoods } from '@/data/foods';
 import { DELIVERY_APPS, mapsSearchUrl } from '@/data/places';
 import { useSounds } from '@/hooks/use-sounds';
+import { useWheels } from '@/state/wheels';
 import { theme } from '@/theme';
 
 const SLICES = 8;
@@ -39,15 +42,26 @@ export default function HomeScreen() {
   const { width, height } = useWindowDimensions();
   const wheelSize = Math.min(width - 40, height * 0.41, 420);
 
+  // Which wheel is showing: the built-in food wheel, or one the person made.
+  const { wheels, selected, select } = useWheels();
+  const custom = selected === 'food' ? null : (wheels.find((w) => w.id === selected) ?? null);
+
   // The meal follows the clock, and a fresh set of dishes comes every time the app opens.
   const [meal, setMeal] = useState<Meal>(() => mealForTime());
   const [foods, setFoods] = useState<Food[]>(() => pickRandomFoods(meal, SLICES));
   const pickedByHand = useRef(false);
-  const [result, setResult] = useState<Food | null>(null);
+  // A result belongs to the wheel it came from: switching or editing a wheel hides it.
+  const [lastResult, setLastResult] = useState<{ key: string; item: WheelItem } | null>(null);
   const [spinning, setSpinning] = useState(false);
   const rotation = useSharedValue(0);
-  const step = 360 / foods.length;
   const { soundOn, toggleSound, playTick, playWin, unlock } = useSounds();
+
+  const items: WheelItem[] = custom ? custom.options.map((name) => ({ name })) : foods;
+  const step = 360 / items.length;
+
+  const wheelKey = `${custom ? custom.id : 'food'}::${items.map((i) => i.name).join('|')}`;
+  const result = lastResult?.key === wheelKey ? lastResult.item : null;
+  const setResult = (item: null) => setLastResult(item);
 
   // A click and a light buzz each time a slice passes the pointer.
   const onTick = useCallback(() => {
@@ -64,8 +78,8 @@ export default function HomeScreen() {
   );
 
   const finish = useCallback(
-    (food: Food) => {
-      setResult(food);
+    (item: WheelItem, key: string) => {
+      setLastResult({ key, item });
       setSpinning(false);
       playWin();
       if (Platform.OS !== 'web') Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -81,7 +95,7 @@ export default function HomeScreen() {
     if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
 
     // Decide the winner first, then turn the wheel so that slice stops under the pointer.
-    const winner = Math.floor(Math.random() * foods.length);
+    const winner = Math.floor(Math.random() * items.length);
     const jitter = (Math.random() - 0.5) * step * 0.7;
     const current = rotation.value;
     const landing = (((-(winner + 0.5) * step - current) % 360) + 360) % 360;
@@ -91,7 +105,7 @@ export default function HomeScreen() {
       target,
       { duration: SPIN_MS, easing: Easing.bezier(0.12, 0.8, 0.2, 1) },
       (done) => {
-        if (done) scheduleOnRN(finish, foods[winner]);
+        if (done) scheduleOnRN(finish, items[winner], wheelKey);
       },
     );
   };
@@ -114,6 +128,10 @@ export default function HomeScreen() {
     setFoods(pickRandomFoods(next, SLICES));
   };
 
+  const chooseWheel = (choice: string) => {
+    if (!spinning) select(choice);
+  };
+
   // Coming back to the app later: follow the clock again, unless a meal was picked by hand.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (state) => {
@@ -133,30 +151,83 @@ export default function HomeScreen() {
       colors={[theme.backgroundTop, theme.backgroundBottom]}
       style={styles.fill}>
       <SafeAreaView style={styles.screen}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.chipScroll}
+          contentContainerStyle={styles.chipRow}>
+          {[{ id: 'food', name: '🍽️  Food' }, ...wheels].map((w) => {
+            const active = (custom ? custom.id : 'food') === w.id;
+            return (
+              <Pressable
+                key={w.id}
+                onPress={() => chooseWheel(w.id)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                style={[styles.wheelChip, active && styles.wheelChipActive]}>
+                <Text
+                  numberOfLines={1}
+                  style={[styles.wheelChipText, active && styles.wheelChipTextActive]}>
+                  {w.name}
+                </Text>
+              </Pressable>
+            );
+          })}
+          <Pressable
+            onPress={() => !spinning && router.push('/wheel/new')}
+            accessibilityRole="button"
+            style={[styles.wheelChip, styles.newChip]}>
+            <Text style={styles.wheelChipText}>+ New wheel</Text>
+          </Pressable>
+        </ScrollView>
+
         <View style={styles.header}>
-          <Text style={styles.title}>What&apos;s for {meal}?</Text>
-          <Text style={styles.subtitle}>Spin the wheel and let fate decide.</Text>
-          <View style={styles.meals} accessibilityRole="tablist">
-            {MEALS.map((m) => {
-              const active = m.id === meal;
-              return (
-                <Pressable
-                  key={m.id}
-                  onPress={() => chooseMeal(m.id)}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: active }}
-                  style={[styles.mealTab, active && styles.mealTabActive]}>
-                  <Text style={[styles.mealText, active && styles.mealTextActive]}>{m.label}</Text>
-                </Pressable>
-              );
-            })}
+          <Text style={styles.title} numberOfLines={1} adjustsFontSizeToFit>
+            {custom ? custom.name : `What’s for ${meal}?`}
+          </Text>
+          <View style={styles.subRow}>
+            {custom ? (
+              <Text style={styles.subtitle}>
+                {custom.options.length} options · spin and let fate decide
+              </Text>
+            ) : (
+              <View style={styles.meals} accessibilityRole="tablist">
+                {MEALS.map((m) => {
+                  const active = m.id === meal;
+                  return (
+                    <Pressable
+                      key={m.id}
+                      onPress={() => chooseMeal(m.id)}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: active }}
+                      style={[styles.mealTab, active && styles.mealTabActive]}>
+                      <Text style={[styles.mealText, active && styles.mealTextActive]}>
+                        {m.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            )}
           </View>
         </View>
 
-        <Wheel foods={foods} size={wheelSize} rotation={rotation} />
+        <Wheel items={items} size={wheelSize} rotation={rotation} />
 
         <View style={styles.resultArea}>
-          {result ? (
+          {result && custom ? (
+            <Animated.View entering={FadeInDown.springify()} style={styles.resultBlock}>
+              <View style={[styles.resultCard, styles.resultCardCentered]}>
+                <Text style={styles.resultEmoji}>🎉</Text>
+                <View style={styles.resultText}>
+                  <Text style={styles.resultLabel}>The wheel says</Text>
+                  <Text style={styles.resultName} numberOfLines={2} adjustsFontSizeToFit>
+                    {result.name}
+                  </Text>
+                </View>
+              </View>
+            </Animated.View>
+          ) : result ? (
             <Animated.View entering={FadeInDown.springify()} style={styles.resultBlock}>
               <View style={styles.resultCard}>
                 <Text style={styles.resultEmoji}>{result.emoji}</Text>
@@ -186,7 +257,9 @@ export default function HomeScreen() {
               </View>
             </Animated.View>
           ) : (
-            <Text style={styles.hint}>{spinning ? 'Spinning…' : 'Tap spin when you’re hungry'}</Text>
+            <Text style={styles.hint}>
+              {spinning ? 'Spinning…' : custom ? 'Tap spin to decide' : 'Tap spin when you’re hungry'}
+            </Text>
           )}
         </View>
 
@@ -206,13 +279,22 @@ export default function HomeScreen() {
           </Pressable>
 
           <View style={styles.secondaryRow}>
-            <Pressable
-              onPress={shuffle}
-              disabled={spinning}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}>
-              <Text style={styles.shuffleText}>New dishes</Text>
-            </Pressable>
+            {custom ? (
+              <Pressable
+                onPress={() => !spinning && router.push(`/wheel/${custom.id}`)}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}>
+                <Text style={styles.shuffleText}>Edit wheel</Text>
+              </Pressable>
+            ) : (
+              <Pressable
+                onPress={shuffle}
+                disabled={spinning}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.secondary, pressed && styles.pressed]}>
+                <Text style={styles.shuffleText}>New dishes</Text>
+              </Pressable>
+            )}
             <Pressable
               onPress={toggleSound}
               accessibilityRole="switch"
@@ -237,10 +319,25 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 12,
   },
-  header: { alignItems: 'center', gap: 6, marginTop: 8 },
+  chipScroll: { flexGrow: 0, alignSelf: 'stretch', marginHorizontal: -20 },
+  chipRow: { gap: 8, paddingHorizontal: 20, paddingVertical: 4 },
+  wheelChip: {
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 18,
+    backgroundColor: theme.card,
+    borderWidth: 1,
+    borderColor: theme.cardBorder,
+    maxWidth: 200,
+  },
+  wheelChipActive: { backgroundColor: '#FFFFFF', borderColor: '#FFFFFF' },
+  newChip: { borderStyle: 'dashed', backgroundColor: 'transparent' },
+  wheelChipText: { color: theme.text, fontFamily: theme.fontMedium, fontSize: 14 },
+  wheelChipTextActive: { color: theme.sliceText, fontFamily: theme.fontBold },
+  header: { alignItems: 'center', gap: 8, alignSelf: 'stretch' },
+  subRow: { height: 46, justifyContent: 'center' },
   meals: {
     flexDirection: 'row',
-    marginTop: 10,
     padding: 4,
     gap: 4,
     borderRadius: 22,
@@ -281,6 +378,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: theme.cardBorder,
   },
+  resultCardCentered: { maxWidth: 360 },
   resultEmoji: { fontSize: 40 },
   resultText: { flex: 1 },
   nearby: {

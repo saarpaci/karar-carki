@@ -2,11 +2,15 @@ import { StyleSheet, Text, View } from 'react-native';
 import Animated, { type SharedValue, useAnimatedStyle } from 'react-native-reanimated';
 import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
 
-import type { Food } from '@/data/foods';
 import { theme } from '@/theme';
 
+export type WheelItem = {
+  name: string;
+  emoji?: string;
+};
+
 type Props = {
-  foods: Food[];
+  items: WheelItem[];
   size: number;
   rotation: SharedValue<number>;
 };
@@ -27,10 +31,10 @@ function slicePath(c: number, r: number, from: number, to: number) {
   return `M ${c} ${c} L ${a.x} ${a.y} A ${r} ${r} 0 ${large} 1 ${b.x} ${b.y} Z`;
 }
 
-export function Wheel({ foods, size, rotation }: Props) {
+export function Wheel({ items, size, rotation }: Props) {
   const c = size / 2;
   const r = c - RING; // radius of the spinning disc
-  const step = 360 / foods.length;
+  const step = 360 / items.length;
   const nameSize = Math.max(11, Math.round(size / 26));
   const emojiSize = Math.round(size / 13);
 
@@ -61,16 +65,18 @@ export function Wheel({ foods, size, rotation }: Props) {
       {/* The spinning disc */}
       <Animated.View style={[StyleSheet.absoluteFill, spinStyle]}>
         <Svg width={size} height={size}>
-          {foods.map((food, i) => {
+          {items.map((item, i) => {
             const from = i * step;
             const mid = from + step / 2;
-            const label = polar(c, r * 0.5, mid);
+            const label = polar(c, r * (item.emoji ? 0.5 : 0.58), mid);
             const icon = polar(c, r * 0.82, mid);
             // Keep names readable: on the left half, flip them so they never sit upside down.
             const textAngle = mid > 180 ? mid + 90 : mid - 90;
-            const fit = food.name.length > 9 ? 9 / food.name.length : 1;
+            // Long names shrink a little, and past 12 letters they are cut short (the result card shows them whole).
+            const text = item.name.length > 12 ? `${item.name.slice(0, 11)}…` : item.name;
+            const fit = text.length > 9 ? 9 / text.length : 1;
             return (
-              <G key={food.name}>
+              <G key={`${i}-${item.name}`}>
                 <Path
                   d={slicePath(c, r, from, from + step)}
                   fill={theme.slices[i % theme.slices.length]}
@@ -87,17 +93,19 @@ export function Wheel({ foods, size, rotation }: Props) {
                   textAnchor="middle"
                   alignmentBaseline="middle"
                   transform={`rotate(${textAngle} ${label.x} ${label.y})`}>
-                  {food.name}
+                  {text}
                 </SvgText>
-                <SvgText
-                  x={icon.x}
-                  y={icon.y}
-                  fontSize={emojiSize}
-                  textAnchor="middle"
-                  alignmentBaseline="middle"
-                  transform={`rotate(${mid} ${icon.x} ${icon.y})`}>
-                  {food.emoji}
-                </SvgText>
+                {item.emoji ? (
+                  <SvgText
+                    x={icon.x}
+                    y={icon.y}
+                    fontSize={emojiSize}
+                    textAnchor="middle"
+                    alignmentBaseline="middle"
+                    transform={`rotate(${mid} ${icon.x} ${icon.y})`}>
+                    {item.emoji}
+                  </SvgText>
+                ) : null}
               </G>
             );
           })}
