@@ -23,9 +23,10 @@ import Animated, {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { NearbySheet } from '@/components/nearby-sheet';
 import { Wheel, type WheelItem } from '@/components/wheel';
 import { type Food, type Meal, MEALS, mealForTime, pickRandomFoods } from '@/data/foods';
-import { DELIVERY_APPS, mapsSearchUrl } from '@/data/places';
+import { DELIVERY_APPS } from '@/data/places';
 import { useSounds } from '@/hooks/use-sounds';
 import { useWheels } from '@/state/wheels';
 import { theme } from '@/theme';
@@ -53,6 +54,7 @@ export default function HomeScreen() {
   // A result belongs to the wheel it came from: switching or editing a wheel hides it.
   const [lastResult, setLastResult] = useState<{ key: string; item: WheelItem } | null>(null);
   const [spinning, setSpinning] = useState(false);
+  const [nearbyFor, setNearbyFor] = useState<Food | null>(null);
   const rotation = useSharedValue(0);
   const { soundOn, toggleSound, playTick, playWin, unlock } = useSounds();
 
@@ -236,7 +238,7 @@ export default function HomeScreen() {
                   <Text style={styles.resultName}>{result.name}</Text>
                 </View>
                 <Pressable
-                  onPress={() => open(mapsSearchUrl(result.name))}
+                  onPress={() => setNearbyFor(foods.find((f) => f.name === result.name) ?? null)}
                   accessibilityRole="link"
                   style={({ pressed }) => [styles.nearby, pressed && styles.pressed]}>
                   <Text style={styles.nearbyText}>Find nearby</Text>
@@ -306,6 +308,14 @@ export default function HomeScreen() {
           </View>
         </View>
       </SafeAreaView>
+      {nearbyFor ? (
+        <NearbySheet
+          key={nearbyFor.name}
+          food={nearbyFor}
+          meal={meal}
+          onClose={() => setNearbyFor(null)}
+        />
+      ) : null}
     </LinearGradient>
   );
 }
